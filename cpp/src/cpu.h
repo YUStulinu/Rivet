@@ -47,6 +47,7 @@ struct TlbEntry {
     u64 tag = ~0ull;     // virtual page number, ~0 when empty
     u64 addend = 0;      // host pointer of the page minus its virtual address
     u64 paddr_page = 0;  // physical page address (for the JIT's code invalidation)
+    u64 pad = 0;         // 32 bytes: the JIT indexes entries with a shift
 };
 
 constexpr int kTlbBits = 8;
@@ -86,6 +87,11 @@ struct Hart {
 
     // --- TLBs: [mode][access][index] ---
     TlbEntry tlb[kTlbModes][3][kTlbSize];
+    // The current data TLB sets (for the JIT's inline lookups), kept in step with tlb_mode.
+    TlbEntry* tlb_load_ptr = nullptr;
+    TlbEntry* tlb_store_ptr = nullptr;
+    // Set when a store hit translated code: the running JIT block must stop.
+    u8 exit_request = 0;
     int tlb_mode = 0;          // the set for data accesses (depends on MPRV/MPP, SUM)
     int tlb_fetch_mode = 0;    // the set for fetches (depends on the privilege only)
     u64 tlb_flushes = 0;       // statistics
@@ -158,6 +164,8 @@ struct Hart {
     bool fetch_slow(u64 vaddr, u32& out);
     // Physical address of `vaddr` for a data access, for atomics (which must be aligned and in RAM).
     bool amo_address(u64 vaddr, int size, u8*& host);
+    // Caches an identity-mapped RAM page (M mode or bare) in a TLB set.
+    void fill_identity(int mode, int acc, u64 paddr);
 
     // Called on stores that hit a page holding translated code.
     void (*on_code_write)(void*, u64 paddr) = nullptr;

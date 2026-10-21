@@ -9,6 +9,7 @@
 
 #include "console.h"
 #include "debugger.h"
+#include "jit/jit.h"
 #include "machine.h"
 #include "virtio.h"
 
@@ -88,6 +89,10 @@ void print_stats(Machine& m, double seconds) {
                  (unsigned long long)m.hart.instret, seconds, mips, (unsigned long long)m.traps, (unsigned long long)m.interrupts,
                  double(m.idle_ns) / 1e9, (unsigned long long)m.hart.tlb_flushes);
     if (m.blk) std::fprintf(stderr, "[rivet] disk: %llu reads, %llu writes\n", (unsigned long long)m.blk->reads, (unsigned long long)m.blk->writes);
+    if (m.jit)
+        std::fprintf(stderr, "[rivet] jit: %llu blocks translated (%.1f MB of code), %llu executed, %llu page invalidations, %llu flushes\n",
+                     (unsigned long long)m.jit->blocks_translated, double(m.jit->code_bytes()) / 1048576.0, (unsigned long long)m.jit->blocks_executed,
+                     (unsigned long long)m.jit->invalidations, (unsigned long long)m.jit->flushes);
     if (m.net) std::fprintf(stderr, "[rivet] network: %llu frames received, %llu sent\n", (unsigned long long)m.net->rx_frames, (unsigned long long)m.net->tx_frames);
 }
 
@@ -101,7 +106,7 @@ struct Typist {
         if (tail.size() > 256) tail.erase(0, 128);
         if (next < lines.size() && tail.size() >= prompt.size() && tail.compare(tail.size() - prompt.size(), prompt.size(), prompt) == 0) {
             for (char ch : lines[next]) uart.push_input(u8(ch));
-            uart.push_input('');
+            uart.push_input('\r');
             next++;
             tail.clear();
         }
@@ -117,7 +122,7 @@ int cmd_boot(const Args& a, bool debug) {
         std::ifstream in(a.script);
         if (!in) throw std::runtime_error("cannot open " + a.script);
         for (std::string line; std::getline(in, line);) {
-            if (!line.empty() && line.back() == '') line.pop_back();
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             typist.lines.push_back(line);
         }
     }

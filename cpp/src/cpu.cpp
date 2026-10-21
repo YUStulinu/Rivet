@@ -45,6 +45,7 @@ void Hart::reset(u64 start) {
     trap_pending = false;
     wfi = false;
     flush_tlb();
+    update_tlb_mode();
 }
 
 // --- interrupts and traps ----------------------------------------------------------------------
@@ -338,6 +339,8 @@ void Hart::update_tlb_mode() {
     Priv data_priv = ((mstatus & ms::MPRV) && priv == kMachine) ? Priv((mstatus & ms::MPP) >> 11) : priv;
     tlb_mode = mode_of(data_priv);
     tlb_fetch_mode = mode_of(priv);
+    tlb_load_ptr = tlb[tlb_mode][1];
+    tlb_store_ptr = tlb[tlb_mode][2];
 }
 
 bool Hart::translate(u64 vaddr, Access acc, u64& paddr, bool update_tlb) {
@@ -365,19 +368,19 @@ bool Hart::translate(u64 vaddr, Access acc, u64& paddr, bool update_tlb) {
             return false;
         }
         pte = load_le<u64>(bus->ram_ptr(pte_addr));
-        bool v = pte & 1, r = pte & 2, w = pte & 4, x = pte & 8;
+        bool v = pte & 1, r = pte & 2, w = pte & 4, xp = pte & 8;
         if (!v || (!r && w) || (pte >> 54)) {  // reserved bits 63:54 (no Svpbmt/Svnapot)
             raise(fault, vaddr);
             return false;
         }
-        if (r || x) break;  // leaf
+        if (r || xp) break;  // leaf
         if (level == 0) {
             raise(fault, vaddr);
             return false;
         }
         table = ((pte >> 10) & ((1ull << 44) - 1)) << 12;
     }
-    bool r = pte & 2, w = pte & 4, x = pte & 8, u = pte & 16;
+    bool r = pte & 2, w = pte & 4, xp = pte & 8, u = pte & 16;
     // Permission checks.
     if (p == kUser && !u) {
         raise(fault, vaddr);
@@ -387,7 +390,7 @@ bool Hart::translate(u64 vaddr, Access acc, u64& paddr, bool update_tlb) {
         raise(fault, vaddr);
         return false;
     }
-    bool ok = acc == Access::kFetch ? x : acc == Access::kLoad ? (r || (x && (mstatus & ms::MXR))) : w;
+    bool ok = acc == Access::kFetch ? xp : acc == Access::kLoad ? (r || (xp && (mstatus & ms::MXR))) : w;
     if (!ok) {
         raise(fault, vaddr);
         return false;
@@ -419,15 +422,12 @@ bool Hart::translate(u64 vaddr, Access acc, u64& paddr, bool update_tlb) {
     return true;
 }
 
-namespace {
-// Fills a TLB entry for an identity-mapped RAM page (M mode or bare).
-void fill_identity(Hart& h, int mode, int acc, u64 paddr) {
-    TlbEntry& e = h.tlb[mode][acc][(paddr >> 12) & (kTlbSize - 1)];
+void Hart::fill_identity(int mode, int acc, u64 paddr) {
+    TlbEntry& e = tlb[mode][acc][(paddr >> 12) & (kTlbSize - 1)];
     e.tag = paddr >> 12;
     e.paddr_page = paddr & ~0xfffull;
-    e.addend = u64(h.bus->ram_ptr(paddr & ~0xfffull)) - (paddr & ~0xfffull);
+    e.addend = u64(bus->ram_ptr(paddr & ~0xfffull)) - (paddr & ~0xfffull);
 }
-}  // namespace
 
 bool Hart::load_slow(u64 vaddr, int size, u64& out) {
     if ((vaddr & 0xfff) + u64(size) > 0x1000) {
@@ -444,7 +444,7 @@ bool Hart::load_slow(u64 vaddr, int size, u64& out) {
     u64 paddr;
     if (!translate(vaddr, Access::kLoad, paddr)) return false;
     if (bus->in_ram(paddr, u64(size))) {
-        if (tlb_mode == 0) fill_identity(*this, 0, 1, paddr);
+        if (tlb_mode == 0) fill_identity(0, 1, paddr);
         out = 0;
         std::memcpy(&out, bus->ram_ptr(paddr), size_t(size));
         return true;
@@ -469,8 +469,12 @@ bool Hart::store_slow(u64 vaddr, int size, u64 value) {
     if (!translate(vaddr, Access::kStore, paddr)) return false;
     if (bus->in_ram(paddr, u64(size))) {
         size_t page = size_t((paddr - kRamBase) >> 12);
-        if (!bus->code_pages.empty() && bus->code_pages[page] && on_code_write) on_code_write(code_write_ctx, paddr);
-        else if (tlb_mode == 0) fill_identity(*this, 0, 2, paddr);
+        if (!bus->code_pages.empty() && bus->code_pages[page] && on_code_write) {
+            on_code_write(code_write_ctx, paddr);
+            exit_request = 1;
+        } else if (tlb_mode == 0) {
+            fill_identity(0, 2, paddr);
+        }
         std::memcpy(bus->ram_ptr(paddr), &value, size_t(size));
         if (reservation != ~0ull && (reservation >> 3) == (paddr >> 3)) reservation = ~0ull;
         return true;
@@ -486,7 +490,7 @@ bool Hart::fetch_slow(u64 vaddr, u32& out) {
     u64 paddr;
     if (!translate(vaddr, Access::kFetch, paddr)) return false;
     if (bus->in_ram(paddr, 2)) {
-        if (tlb_fetch_mode == 0) fill_identity(*this, 0, 0, paddr);
+        if (tlb_fetch_mode == 0) fill_identity(0, 0, paddr);
         out = load_le<u16>(bus->ram_ptr(paddr));
         return true;
     }
@@ -511,7 +515,10 @@ bool Hart::amo_address(u64 vaddr, int size, u8*& host) {
         return false;
     }
     size_t page = size_t((paddr - kRamBase) >> 12);
-    if (!bus->code_pages.empty() && bus->code_pages[page] && on_code_write) on_code_write(code_write_ctx, paddr);
+    if (!bus->code_pages.empty() && bus->code_pages[page] && on_code_write) {
+        on_code_write(code_write_ctx, paddr);
+        exit_request = 1;
+    }
     host = bus->ram_ptr(paddr);
     return true;
 }

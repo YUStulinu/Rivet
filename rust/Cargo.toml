@@ -1,0 +1,23 @@
+[package]
+name = "rivet"
+version = "0.1.0"
+edition = "2021"
+description = "A RISC-V (RV64GC) virtual machine that boots Linux: interpreter, x86-64 JIT, debugger, virtio disk and network"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rivet"
+path = "src/main.rs"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+debug = false

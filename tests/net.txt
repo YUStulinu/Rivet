@@ -1,0 +1,9 @@
+ip addr show eth0 | grep inet
+cat /etc/resolv.conf
+ping -c 2 10.0.2.2
+nslookup example.com
+wget -q -O - http://10.0.2.2:8000/index.html
+time wget -q -O /tmp/big.bin http://10.0.2.2:8000/big.bin
+md5sum /tmp/big.bin
+wget -q -O - http://example.com/ | head -4
+poweroff -f

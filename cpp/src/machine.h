@@ -2,6 +2,7 @@
 // the run loop that interleaves instruction execution with interrupts, timers and device polling.
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -30,7 +31,8 @@ struct MachineOptions {
     bool disk_readonly = false;
 };
 
-enum class StopReason { None, Limit, PowerOff, Reset, Fail, ToHost, Breakpoint, Exit };
+// Exit: the user quit (Ctrl-A x); Break: the user broke into the debugger (Ctrl-A b).
+enum class StopReason { None, Limit, PowerOff, Reset, Fail, ToHost, Breakpoint, Break, Exit };
 
 class Machine {
 public:
@@ -39,7 +41,10 @@ public:
 
     // Runs until the guest powers off, `max_instructions` have retired, or a stop request.
     StopReason run(u64 max_instructions = ~0ull);
-    void request_stop() { stop_requested_ = true; }
+    // Thread-safe: from the console thread. A quit is final; a break only ends the current run().
+    void request_stop() { quit_requested_ = true; }
+    void request_break() { break_requested_ = true; }
+    bool quit_requested() const { return quit_requested_; }
 
     // Loads an ELF (e.g. a riscv-tests binary) at its physical addresses; returns the entry point.
     u64 load_elf(const std::string& path);
@@ -76,7 +81,7 @@ private:
     void update_interrupt_lines();
     bool idle();  // WFI with nothing pending: wait for the next event
     void poll_devices();
-    bool stop_requested_ = false;
+    std::atomic<bool> quit_requested_{false}, break_requested_{false};
     MachineOptions opt_;
     std::unique_ptr<NetBackend> net_backend_;
 };

@@ -115,7 +115,33 @@ struct Typist {
 
 int cmd_boot(const Args& a, bool debug) {
     Machine m(a.m);
-    Console console([&](u8 c) { m.uart->push_input(c); }, [&] { m.request_stop(); });
+    // The debugger exists before the console so that no early input misses it.
+    Console* con = nullptr;
+    std::unique_ptr<Debugger> dbg;
+    if (debug) {
+        dbg = std::make_unique<Debugger>(m, [&](const std::string& s) {
+            if (con) con->flush();
+            std::fputs(s.c_str(), stdout);
+            std::fflush(stdout);
+        });
+        fs::path map = fs::path(a.kernel_set ? fs::path(a.m.kernel).parent_path() : fs::path(a.images)) / "System.map";
+        if (!dbg->load_system_map(map.string())) std::fprintf(stderr, "[rivet] no symbols (%s not found)\n", map.string().c_str());
+    }
+    Console console(
+        [&](u8 c) {
+            if (dbg && dbg->active()) dbg->feed(c);
+            else m.uart->push_input(c);
+        },
+        [&] {
+            m.request_stop();
+            if (dbg) dbg->wake();
+        },
+        [&] { m.request_break(); },
+        [&] {
+            if (dbg) dbg->set_eof();
+        });
+    con = &console;
+    if (dbg) dbg->echo_input = console.interactive();
     Typist typist;
     typist.prompt = a.prompt;
     if (!a.script.empty()) {
@@ -133,10 +159,8 @@ int cmd_boot(const Args& a, bool debug) {
     m.on_poll = [&] { console.flush(); };
     auto t0 = std::chrono::steady_clock::now();
     StopReason r;
-    if (debug) {
-        console.flush();
-        Debugger d(m);
-        r = d.repl();
+    if (dbg) {
+        r = dbg->repl();
     } else {
         r = m.run(a.limit);
     }

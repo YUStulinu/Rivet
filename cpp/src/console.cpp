@@ -15,7 +15,8 @@ namespace rivet {
 static termios g_saved_termios;
 #endif
 
-Console::Console(std::function<void(u8)> on_input, std::function<void()> on_quit) : on_input_(std::move(on_input)), on_quit_(std::move(on_quit)) {
+Console::Console(std::function<void(u8)> on_input, std::function<void()> on_quit, std::function<void()> on_break, std::function<void()> on_eof)
+    : on_input_(std::move(on_input)), on_quit_(std::move(on_quit)), on_break_(std::move(on_break)), on_eof_(std::move(on_eof)) {
 #if defined(_WIN32)
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode;
@@ -70,6 +71,10 @@ void Console::reader() {
                     on_quit_();
                     return;
                 }
+                if ((c == 'b' || c == 'B') && on_break_) {
+                    on_break_();
+                    continue;
+                }
                 if (c != 1) continue;  // Ctrl-A Ctrl-A sends a literal Ctrl-A
             } else if (c == 1) {
                 escape = true;
@@ -80,6 +85,7 @@ void Console::reader() {
         if (!interactive_ && c == '\n') c = '\r';
         on_input_(u8(c));
     }
+    if (on_eof_) on_eof_();
 }
 
 void Console::write(u8 c) {

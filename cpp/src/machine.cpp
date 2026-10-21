@@ -177,12 +177,13 @@ void Machine::single_step() {
 }
 
 StopReason Machine::run(u64 max_instructions) {
-    stop_requested_ = false;
+    break_requested_ = false;
     u64 limit = max_instructions == ~0ull ? ~0ull : hart.instret + max_instructions;
     u64 batches = 0;
     bool first = true;
     while (true) {
-        if (stop_requested_) return StopReason::Exit;
+        if (quit_requested_) return StopReason::Exit;
+        if (break_requested_) return StopReason::Break;
         if (hart.instret >= limit) return StopReason::Limit;
         if (test->request != SifiveTest::Request::None) {
             auto r = test->request;

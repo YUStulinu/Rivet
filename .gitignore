@@ -1,0 +1,16 @@
+# Build output
+/cpp/build*/
+/rust/target/
+
+# Guest images (scripts/build_images.ps1)
+/images/
+
+# Logs
+*.log
+
+# Editors and OS
+.vs/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

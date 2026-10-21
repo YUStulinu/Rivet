@@ -1,0 +1,4 @@
+uname -a
+ls /
+echo $((6*7))
+poweroff -f

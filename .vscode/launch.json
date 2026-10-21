@@ -1,0 +1,34 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Rivet (C++): boot Linux with the JIT",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/cpp/build/Release/rivet.exe",
+      "args": ["boot", "--jit", "--stats"],
+      "cwd": "${workspaceFolder}",
+      "console": "externalTerminal",
+      "preLaunchTask": "Rivet: build C++ (release)"
+    },
+    {
+      "name": "Rivet (C++): unit tests",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/cpp/build/Release/rivet_tests.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "preLaunchTask": "Rivet: build C++ (release)"
+    },
+    {
+      "name": "Rivet (C++): the guest debugger",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/cpp/build/Release/rivet.exe",
+      "args": ["debug"],
+      "cwd": "${workspaceFolder}",
+      "console": "externalTerminal",
+      "preLaunchTask": "Rivet: build C++ (release)"
+    }
+  ]
+}

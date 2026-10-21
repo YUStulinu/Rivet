@@ -39,7 +39,9 @@ void usage() {
         "  --jit                x86-64 dynamic translation instead of the interpreter\n"
         "  --deterministic      the clock follows retired instructions (reproducible runs)\n"
         "  --limit <n>          stop after n instructions\n"
-        "  --stats              print execution statistics at exit\n");
+        "  --stats              print execution statistics at exit\n"
+        "  --script <file>      type these lines into the console, each after the prompt appears\n"
+        "  --prompt <text>      the prompt --script waits for (default '# ')\n");
 }
 
 struct Args {

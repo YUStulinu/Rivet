@@ -45,3 +45,10 @@ if(RIVET_TEST_SOURCES)
   target_compile_definitions(rivet_tests PRIVATE RIVET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
   add_test(NAME unit COMMAND rivet_tests)
 endif()
+
+# The riscv-tests suite, on the interpreter and on the JIT (when the images have been built).
+file(GLOB RIVET_ISA_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/../images/isa/rv64*)
+if(RIVET_ISA_TESTS)
+  add_test(NAME riscv-tests COMMAND rivet test ${RIVET_ISA_TESTS})
+  add_test(NAME riscv-tests-jit COMMAND rivet test --jit ${RIVET_ISA_TESTS})
+endif()

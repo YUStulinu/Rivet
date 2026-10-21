@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  images:
+    # The guest software (OpenSBI, Linux 6.12, a busybox root file system, riscv-tests) is built from
+    # source with the RISC-V cross toolchain, the same script the Docker build uses, and cached.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: images
+          key: images-${{ hashFiles('docker/build_images.sh', 'docker/Dockerfile') }}
+      - name: Toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
+            libc6-dev-riscv64-cross bc bison flex libssl-dev libelf-dev cpio rsync kmod wget ca-certificates git python3 \
+            xz-utils bzip2 file device-tree-compiler e2fsprogs
+      - name: Build the images
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: RIVET_OUT=$PWD/images RIVET_BUILD=$RUNNER_TEMP/build bash docker/build_images.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: images
+          retention-days: 3
+
+  cpp:
+    needs: images
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: images
+          path: images
+      - name: Configure
+        run: cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build cpp/build --config Release --parallel
+      - name: Unit tests and riscv-tests (interpreter and JIT)
+        run: ctest --test-dir cpp/build -C Release --output-on-failure
+      - name: Boot Linux (interpreter and JIT)
+        shell: bash
+        run: |
+          exe=cpp/build/rivet; [ -f cpp/build/Release/rivet.exe ] && exe=cpp/build/Release/rivet.exe
+          bash scripts/boot_test.sh $exe
+          bash scripts/boot_test.sh $exe --jit
+
+  rust:
+    needs: images
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: images
+          path: images
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        working-directory: rust
+        run: cargo build --release
+      - name: Unit tests, riscv-tests and the JIT differential tests
+        working-directory: rust
+        run: cargo test --release
+      - name: Boot Linux (interpreter and JIT)
+        shell: bash
+        run: |
+          exe=rust/target/release/rivet
+          bash scripts/boot_test.sh $exe
+          bash scripts/boot_test.sh $exe --jit

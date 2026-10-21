@@ -10,9 +10,10 @@
 
 #include "cpu.h"
 
+// (GCC has no FENV_ACCESS pragma: -frounding-math gives the same guarantee.)
 #if defined(_MSC_VER)
 #pragma fenv_access(on)
-#else
+#elif defined(__clang__)
 #pragma STDC FENV_ACCESS ON
 #endif
 

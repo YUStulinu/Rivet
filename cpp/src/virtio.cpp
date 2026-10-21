@@ -180,7 +180,7 @@ void VirtioBlk::queue_notify(int qi) {
                 if (pos + d.len > size_) status = 1;
                 else {
                     seek64(file_, pos, SEEK_SET);
-                    std::fread(buf.data(), 1, d.len, file_);
+                    if (std::fread(buf.data(), 1, d.len, file_) != d.len) status = 1;
                 }
                 write_guest(d.addr, buf.data(), d.len);
                 pos += d.len;

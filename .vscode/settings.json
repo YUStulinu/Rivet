@@ -1,0 +1,10 @@
+{
+  "cmake.sourceDirectory": "${workspaceFolder}/cpp",
+  "cmake.buildDirectory": "${workspaceFolder}/cpp/build",
+  "C_Cpp.default.cppStandard": "c++20",
+  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+  "rust-analyzer.linkedProjects": ["rust/Cargo.toml"],
+  "files.associations": { "*.h": "cpp" },
+  "files.exclude": { "cpp/build*": true, "rust/target": true },
+  "search.exclude": { "cpp/build*": true, "rust/target": true, "images": true }
+}

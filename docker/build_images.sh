@@ -4,11 +4,13 @@
 #   Image         Linux 6.12 (riscv defconfig, no modules), System.map for the debugger's symbols
 #   rootfs.img    an ext2 root file system: busybox, an init script, CoreMark
 #   isa/          the riscv-tests ISA suite (rv64ui/um/ua/uf/ud/uc/si/mi, -p and -v variants)
-# Sources and build trees stay in /build (a Docker volume), so reruns are incremental.
+# Sources and build trees stay in /build (a Docker volume), so reruns are incremental. RIVET_OUT and
+# RIVET_BUILD override the two directories (CI runs the script directly on an Ubuntu runner).
 set -euo pipefail
-OUT=/rivet/images
-mkdir -p "$OUT" /build
-cd /build
+OUT=${RIVET_OUT:-/rivet/images}
+BUILD=${RIVET_BUILD:-/build}
+mkdir -p "$OUT" "$BUILD"
+cd "$BUILD"
 export ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu-
 JOBS=$(nproc)
 
@@ -28,7 +30,7 @@ if [ ! -f "$OUT/Image" ]; then
   make -j"$JOBS" Image
   cp arch/riscv/boot/Image System.map .config "$OUT/"
   mv "$OUT/.config" "$OUT/linux.config"
-  cd /build
+  cd "$BUILD"
 fi
 
 if [ ! -f "$OUT/fw_jump.bin" ]; then
@@ -47,12 +49,12 @@ if [ ! -f "$OUT/rootfs.img" ]; then
   make defconfig
   sed -i 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/; s/^CONFIG_TC=y/# CONFIG_TC is not set/' .config
   make -j"$JOBS"
-  rm -rf /build/rootfs && make CONFIG_PREFIX=/build/rootfs install
-  cd /build
+  rm -rf "$BUILD/rootfs" && make CONFIG_PREFIX="$BUILD/rootfs" install
+  cd "$BUILD"
   [ -d coremark ] || git clone -q --depth 1 https://github.com/eembc/coremark
   riscv64-linux-gnu-gcc -O2 -static -Icoremark -Icoremark/posix -DPERFORMANCE_RUN=1 -DITERATIONS=0 \
-    -DFLAGS_STR='"-O2 -static"' coremark/core_*.c coremark/posix/core_portme.c -o /build/rootfs/bin/coremark -lrt
-  R=/build/rootfs
+    -DFLAGS_STR='"-O2 -static"' coremark/core_*.c coremark/posix/core_portme.c -o "$BUILD/rootfs/bin/coremark" -lrt
+  R="$BUILD/rootfs"
   mkdir -p $R/proc $R/sys $R/dev $R/tmp $R/etc/init.d $R/root $R/var/run
   cat > $R/etc/inittab <<'EOF'
 ::sysinit:/etc/init.d/rcS

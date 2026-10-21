@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Rivet: build C++ (release)",
+      "type": "shell",
+      "command": "cmake -S cpp -B cpp/build; cmake --build cpp/build --config Release --parallel",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$msCompile", "$gcc"]
+    },
+    {
+      "label": "Rivet: build Rust (release)",
+      "type": "shell",
+      "command": "cargo build --release",
+      "options": { "cwd": "${workspaceFolder}/rust" },
+      "group": "build",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "Rivet: test C++ (unit + riscv-tests)",
+      "type": "shell",
+      "command": "ctest --test-dir cpp/build -C Release --output-on-failure",
+      "group": { "kind": "test", "isDefault": true },
+      "dependsOn": "Rivet: build C++ (release)",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rivet: test Rust",
+      "type": "shell",
+      "command": "cargo test --release",
+      "options": { "cwd": "${workspaceFolder}/rust" },
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "Rivet: build the guest images (Docker)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/build_images.ps1",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rivet: boot Linux (C++, JIT, network)",
+      "type": "shell",
+      "command": "./cpp/build/Release/rivet boot --jit --net",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rivet: boot Linux (Rust, JIT, network)",
+      "type": "shell",
+      "command": "./rust/target/release/rivet boot --jit --net",
+      "problemMatcher": []
+    }
+  ]
+}

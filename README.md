@@ -307,3 +307,7 @@ tests/          scripts typed into the guest shell (smoke, coremark, net)
 ## License
 
 MIT
+
+---
+
+[Commit history](https://github.com/YUStulinu/Rivet/commits/main/) · [Contributors](https://github.com/YUStulinu/Rivet/graphs/contributors)

@@ -137,6 +137,22 @@ u64 fp_op(Machine& m, u32 inst) {
     return h.f[3];
 }
 
+TEST(fdiv_subnormal_ties) {
+    Machine m(bare());
+    Hart& h = m.hart;
+    h.mstatus |= ms::FS;
+    const u32 fdiv = (0x0D << 25) | (2 << 20) | (1 << 15) | (3 << 7) | 0x53;
+    h.f[1] = 5;
+    h.f[2] = 0x4000000000000000ull;  // 2.0
+    CHECK_EQ(fp_op(m, fdiv), 2ull);
+    h.fflags = 0;
+    CHECK_EQ(fp_op(m, fdiv | (4 << 12)), 3ull);
+    CHECK_EQ(h.fflags, 3u);
+    h.f[1] = fpu::box32(0x80000001u);
+    h.f[2] = fpu::box32(0x40000000u);
+    CHECK_EQ(fp_op(m, (fdiv ^ (1 << 25)) | (4 << 12)), fpu::box32(0x80000001u));
+}
+
 TEST(fpu_rounding_and_flags) {
     Machine m(bare());
     Hart& h = m.hart;

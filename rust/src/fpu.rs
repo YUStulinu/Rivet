@@ -286,6 +286,27 @@ fn to_int(h: &mut Hart, v: f64, rm: u32, nan: bool, lo: f64, hi_excl: f64, min: 
     }
 }
 
+/// Only subnormal quotients can be exact division ties. Strip powers of two
+/// from each significand to count half-units of the smallest subnormal.
+fn div_tie_down(a: u64, b: u64, fraction: u32, bias: u32) -> bool {
+    let parts = |bits: u64| {
+        let hidden = 1u64 << fraction;
+        let mask = 2 * bias + 1;
+        let exp = (bits >> fraction) as u32 & mask;
+        let sig = (bits & (hidden - 1)) | if exp == 0 { 0 } else { hidden };
+        if sig == 0 || exp == mask {
+            return None;
+        }
+        let zeros = sig.trailing_zeros();
+        Some((sig >> zeros, exp.max(1) + zeros))
+    };
+    let (Some((a, ea)), Some((b, eb))) = (parts(a), parts(b)) else {
+        return false;
+    };
+    // Only 4k+1 half-units round toward zero under RNE at a tie.
+    ea + bias + fraction == eb && a % b == 0 && (a / b) % 4 == 1
+}
+
 /// Executes an OP-FP or fused multiply-add instruction. false: illegal.
 pub fn execute(h: &mut Hart, inst: u32) -> bool {
     let opcode = inst & 0x7f;
@@ -377,10 +398,12 @@ pub fn execute(h: &mut Hart, inst: u32) -> bool {
             let k = if op == 0x0B { 4 } else { op };
             if !dbl {
                 let r = arith32(k, f32::from_bits(a32), f32::from_bits(b32), &mut csr);
-                write_f32!(canon32(r));
+                let bump = op == 3 && rm == RMM && div_tie_down(a32 as u64, b32 as u64, 23, 127);
+                write_f32!(canon32(r) + u32::from(bump));
             } else {
                 let r = arith64(k, f64::from_bits(a64), f64::from_bits(b64), &mut csr);
-                write_f64!(canon64(r));
+                let bump = op == 3 && rm == RMM && div_tie_down(a64, b64, 52, 1023);
+                write_f64!(canon64(r) + u64::from(bump));
             }
             h.fflags |= flags_of(csr);
         }
@@ -613,6 +636,17 @@ mod tests {
         let mut c = mxcsr_for(RNE);
         assert!(arith32(3, 0.0, 0.0, &mut c).is_nan());
         assert_eq!(flags_of(c), NV);
+    }
+
+    #[test]
+    fn division_ties_at_underflow() {
+        let two = 2.0_f64.to_bits();
+        assert!(div_tie_down(5, two, 52, 1023));
+        assert!(div_tie_down(15, 6.0_f64.to_bits(), 52, 1023));
+        assert!(!div_tie_down(7, two, 52, 1023));
+        assert!(!div_tie_down(5, 6.0_f64.to_bits(), 52, 1023));
+        assert!(!div_tie_down(5, 0, 52, 1023));
+        assert!(div_tie_down(0x8000_0001, 0x4000_0000, 23, 127));
     }
 
     #[test]

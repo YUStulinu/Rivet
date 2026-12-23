@@ -4,6 +4,7 @@
 
 #include <immintrin.h>
 
+#include <bit>
 #include <cfenv>
 #include <cmath>
 #include <limits>
@@ -58,6 +59,25 @@ struct Scope {
         std::fesetround(saved);
     }
 };
+
+// Exact division ties can only occur below the normal range. Factor out powers of two
+// and test the quotient in half-units of the smallest subnormal, without changing fflags.
+bool div_tie_down(u64 a, u64 b, int fraction, int bias) {
+    const u64 hidden = 1ull << fraction;
+    const int mask = 2 * bias + 1;
+    int ea = static_cast<int>((a >> fraction) & mask);
+    int eb = static_cast<int>((b >> fraction) & mask);
+    if (ea == mask || eb == mask) return false;
+    a = (a & (hidden - 1)) | (ea ? hidden : 0);
+    b = (b & (hidden - 1)) | (eb ? hidden : 0);
+    if (!a || !b) return false;
+    int za = std::countr_zero(a), zb = std::countr_zero(b);
+    if ((ea ? ea : 1) + za + bias + fraction != (eb ? eb : 1) + zb) return false;
+    a >>= za;
+    b >>= zb;
+    // A quotient of 4k+1 half-units rounds to 2k under RNE and 2k+1 under RMM.
+    return a % b == 0 && (a / b) % 4 == 1;
+}
 
 float f32(u32 bits) {
     float v;
@@ -199,10 +219,10 @@ bool execute(Hart& h, u32 inst) {
             Scope s(h, rm);
             if (!dbl) {
                 float a = f32(a32), b = f32(b32), r = op == 0 ? a + b : op == 1 ? a - b : op == 2 ? a * b : a / b;
-                write_f32(canon32(r));
+                write_f32(canon32(r) + (op == 3 && rm == RMM && div_tie_down(a32, b32, 23, 127)));
             } else {
                 double a = f64(a64), b = f64(b64), r = op == 0 ? a + b : op == 1 ? a - b : op == 2 ? a * b : a / b;
-                write_f64(canon64(r));
+                write_f64(canon64(r) + (op == 3 && rm == RMM && div_tie_down(a64, b64, 52, 1023)));
             }
             return true;
         }

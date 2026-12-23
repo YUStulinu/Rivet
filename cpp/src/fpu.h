@@ -2,7 +2,7 @@
 // flags, NaN-boxing of singles and canonical NaNs.
 //
 // Rounding: RNE, RTZ, RDN and RUP map to the host's modes; RMM (nearest, ties away from zero) is exact for
-// conversions to integers and rounds to nearest-even for arithmetic (the only deviation from the spec).
+// division and integer conversions. Other arithmetic uses nearest-even for RMM.
 #pragma once
 
 #include "common.h"

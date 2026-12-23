@@ -287,8 +287,8 @@ suites for both implementations, on Ubuntu (GCC, System V ABI) and Windows (MSVC
 - There is one hart, so the guest runs without SMP.
 - PMP registers are kept but not enforced.
 - There are no ASIDs: a `satp` write flushes the TLB.
-- Arithmetic in the RMM rounding mode rounds like RNE (x86 has no ties-away mode). Conversions to integers
-  are exact in all modes.
+- RMM rounds division ties away from zero. Other arithmetic uses nearest-even for RMM because x86 lacks
+  a ties-away mode. Conversions to integers are exact in all modes.
 - Both implementations need an x86-64 host. The JIT emits x86-64 code, and the FPUs use SSE and FMA
   instructions (intrinsics in C++, inline assembly in Rust).
 - The network is IPv4 only. Only the router answers ICMP, and no ports are forwarded from the host to the
